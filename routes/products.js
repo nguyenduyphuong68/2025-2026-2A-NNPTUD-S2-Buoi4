@@ -1167,10 +1167,58 @@ let data = [
 router.get('/', function (req, res, next) {
   let queries = req.query;
   let titleQ = queries.title ? queries.title : '';
-  let minPrice = queries.minPrice ? queries.minPrice : 0;
-  let maxPrice = queries.maxPrice ? queries.maxPrice : 1E6;
-  let page = queries.page ? queries.page : 1;
-  let limit = queries.limit ? queries.limit : 10;
+  
+  // Validate và xử lý minPrice
+  let minPrice = 0;
+  if (queries.minPrice !== undefined && queries.minPrice !== null && queries.minPrice !== '') {
+    minPrice = Number(queries.minPrice);
+    if (isNaN(minPrice) || minPrice < 0) {
+      return res.status(400).send({
+        "message": "minPrice must be a valid positive number"
+      });
+    }
+  }
+
+  // Validate và xử lý maxPrice
+  let maxPrice = 1E6;
+  if (queries.maxPrice !== undefined && queries.maxPrice !== null && queries.maxPrice !== '') {
+    maxPrice = Number(queries.maxPrice);
+    if (isNaN(maxPrice) || maxPrice < 0) {
+      return res.status(400).send({
+        "message": "maxPrice must be a valid positive number"
+      });
+    }
+  }
+
+  // Validate maxPrice >= minPrice
+  if (maxPrice < minPrice) {
+    return res.status(400).send({
+      "message": "maxPrice must be greater than or equal to minPrice"
+    });
+  }
+
+  // Validate và xử lý page
+  let page = 1;
+  if (queries.page !== undefined && queries.page !== null && queries.page !== '') {
+    page = Number(queries.page);
+    if (isNaN(page) || page < 1 || !Number.isInteger(page)) {
+      return res.status(400).send({
+        "message": "page must be a positive integer"
+      });
+    }
+  }
+
+  // Validate và xử lý limit
+  let limit = 10;
+  if (queries.limit !== undefined && queries.limit !== null && queries.limit !== '') {
+    limit = Number(queries.limit);
+    if (isNaN(limit) || limit < 1 || !Number.isInteger(limit)) {
+      return res.status(400).send({
+        "message": "limit must be a positive integer"
+      });
+    }
+  }
+
   console.log(queries);
   let result = data.filter(
     function (e) {
@@ -1180,6 +1228,22 @@ router.get('/', function (req, res, next) {
   );
   result = result.splice(limit * (page - 1), limit)
   res.send(result);
+});
+//get by slug
+router.get('/slug/:slug', function (req, res, next) {
+  let slug = req.params.slug;
+  let result = data.find(
+    function (e) {
+      return e.slug === slug && (!e.isDeleted);
+    }
+  )
+  if (result) {
+    res.send(result);
+  } else {
+    res.status(404).send({
+      "message": "slug not found"
+    });
+  }
 });
 //get by ID
 router.get('/:id', function (req, res, next) {
@@ -1199,12 +1263,47 @@ router.get('/:id', function (req, res, next) {
 
 
 router.post('/', function (req, res, next) {
+  // Validate các trường bắt buộc không được để trống
+  if (!req.body.title || req.body.title.trim() === '') {
+    return res.status(400).send({
+      "message": "title is required and cannot be empty"
+    });
+  }
+  // Validate price phải là số và không được để trống
+  if (req.body.price === undefined || req.body.price === null || req.body.price === '') {
+    return res.status(400).send({
+      "message": "price is required"
+    });
+  }
+  let price = Number(req.body.price);
+  if (isNaN(price) || price < 0) {
+    return res.status(400).send({
+      "message": "price must be a valid positive number"
+    });
+  }
+
+  if (!req.body.description || req.body.description.trim() === '') {
+    return res.status(400).send({
+      "message": "description is required and cannot be empty"
+    });
+  }
+  if (!req.body.category) {
+    return res.status(400).send({
+      "message": "category is required"
+    });
+  }
+  if (!req.body.images || !Array.isArray(req.body.images) || req.body.images.length === 0) {
+    return res.status(400).send({
+      "message": "images is required and must be a non-empty array"
+    });
+  }
+
   let newObj = {
     id: (getMaxID(data) + 1) + '',
-    title: req.body.title,
+    title: req.body.title.trim(),
     slug: ConvertTitleToSlug(req.body.title),
-    price: req.body.price,
-    description: req.body.description,
+    price: price,
+    description: req.body.description.trim(),
     category: req.body.category,
     images: req.body.images,
     creationAt: new Date(Date.now()),
